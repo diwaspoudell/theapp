@@ -1,14 +1,16 @@
 import AppIntents
 import Foundation
 
-/// Siri / Shortcuts surface. v1 intents operate on a fresh sample store to prove the
-/// phrases and plumbing; production injects the shared store/backend client.
+/// Siri / Shortcuts surface. Intents act on `Store.shared` — the exact store
+/// the app UI shows — so a Siri approval moves the real Approvals badge and
+/// speaks the currently selected business config, never a fresh sample copy.
+/// Production swaps the store's backing for the thin backend; phrases stay.
 struct ApproveNextRequestIntent: AppIntent {
     static var title: LocalizedStringResource = "Approve the next request"
     static var description = IntentDescription("Approves the next waiting booking request and confirms it to the customer.")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let store = Store()
+        let store = Store.shared
         return .result(dialog: IntentDialog(stringLiteral: store.approveNext()))
     }
 }
@@ -18,10 +20,19 @@ struct TodaySummaryIntent: AppIntent {
     static var description = IntentDescription("Reads today's day sheet.")
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let store = Store()
-        let lines = store.todayJobs.map { "\($0.windowLabel), \($0.customerName), \($0.serviceName)" }
-        let text = lines.isEmpty ? "Nothing scheduled today."
-            : "\(lines.count) \(store.config.jobNoun)s today: " + lines.joined(separator: ". ") + "."
+        let store = Store.shared
+        let today = store.daySheetJobs
+        let lines = today.map { "\($0.windowLabel), \($0.customerName), \($0.serviceName)" }
+        var text = lines.isEmpty
+            ? "Nothing scheduled today at \(store.config.businessName)."
+            : "\(lines.count) \(store.config.jobNoun)s today at \(store.config.businessName): " + lines.joined(separator: ". ") + "."
+        if !store.comingUpJobs.isEmpty {
+            text += " Coming up: " +
+                store.comingUpJobs.map { "\($0.windowLabel), \($0.customerName)" }.joined(separator: ". ") + "."
+        }
+        if !store.approvals.isEmpty {
+            text += " \(store.approvals.count) waiting approval."
+        }
         return .result(dialog: IntentDialog(stringLiteral: text))
     }
 }

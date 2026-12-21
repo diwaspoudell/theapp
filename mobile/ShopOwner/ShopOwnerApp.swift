@@ -2,7 +2,8 @@ import SwiftUI
 
 @main
 struct ShopOwnerApp: App {
-    @State private var store = Store()
+    /// Shared with Siri App Intents — one store, one truth.
+    @State private var store = Store.shared
     var body: some Scene {
         WindowGroup {
             RootView()

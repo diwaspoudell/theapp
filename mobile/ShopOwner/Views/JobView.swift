@@ -8,8 +8,18 @@ struct JobView: View {
     @State private var voiceNoteDraft = ""
 
     private var jobIndex: Int? {
-        if let id = selectedJobID, let i = store.todayJobs.firstIndex(where: { $0.id == id }) { return i }
-        return store.todayJobs.isEmpty ? nil : 0
+        if let id = selectedJobID, let i = store.scheduledJobs.firstIndex(where: { $0.id == id }) { return i }
+        // Fall back to the first job in window order, never a stale index.
+        guard let first = store.allJobsSorted.first else { return nil }
+        return store.scheduledJobs.firstIndex(where: { $0.id == first.id })
+    }
+
+    /// Picker always shows a real selection: first job by default, reset when
+    /// the business (and therefore the whole sample job list) switches.
+    private func syncSelection() {
+        if selectedJobID == nil || !store.scheduledJobs.contains(where: { $0.id == selectedJobID }) {
+            selectedJobID = store.allJobsSorted.first?.id
+        }
     }
 
     var body: some View {
@@ -24,17 +34,23 @@ struct JobView: View {
                 }
             }
             .navigationTitle("Job")
+            .onAppear { syncSelection() }
+            .onChange(of: store.config.id) { _, _ in
+                selectedJobID = store.allJobsSorted.first?.id
+                voiceNoteDraft = ""
+            }
+            .onChange(of: store.scheduledJobs.map(\.id)) { _, _ in syncSelection() }
         }
     }
 
     @ViewBuilder
     private func jobDetail(index i: Int) -> some View {
         @Bindable var store = store
-        let job = store.todayJobs[i]
+        let job = store.scheduledJobs[i]
         List {
             Section {
                 Picker("\(store.config.jobNoun.capitalized)", selection: $selectedJobID) {
-                    ForEach(store.todayJobs) { j in
+                    ForEach(store.allJobsSorted) { j in
                         Text("\(j.windowLabel) · \(j.customerName)").tag(Optional(j.id))
                     }
                 }
@@ -48,13 +64,31 @@ struct JobView: View {
             Section("Payment") {
                 LabeledContent("Mode", value: job.paymentMode.rawValue)
                 LabeledContent("Due today", value: job.dueToday(config: store.config) == 0 ? "$0" : "$\(job.dueToday(config: store.config))")
+                LabeledContent("Collectible", value: job.paid ? "Paid $\(job.amountPaid)" : "$\(job.collectible(config: store.config))")
                 if job.paymentMode == .homeWarranty {
                     LabeledContent("Warranty", value: job.warrantyCompany ?? "—")
                     LabeledContent("Claim", value: job.claimNumber ?? "Scan or enter")
                     LabeledContent("Authorization", value: job.authorization.rawValue)
-                    Button("Scan claim / work order") { /* VisionKit DataScanner — next */ }
+                    Button(job.claimScanned ? "Scan again (sample)" : "Scan claim / work order") {
+                        // Sample scan result — VisionKit DataScanner wires in next.
+                        store.scheduledJobs[i].claimScanned = true
+                        if store.scheduledJobs[i].claimNumber == nil || store.scheduledJobs[i].claimNumber == "CLM-0000" {
+                            store.scheduledJobs[i].claimNumber = "CLM-4821"
+                        }
+                        if store.scheduledJobs[i].warrantyCompany == nil {
+                            store.scheduledJobs[i].warrantyCompany = "Home warranty co."
+                        }
+                        if store.scheduledJobs[i].authorization == .notNeeded {
+                            store.scheduledJobs[i].authorization = .pending
+                        }
+                        store.eventLog.insert("Scanned claim \(store.scheduledJobs[i].claimNumber ?? "") for \(job.customerName) (sample scan)", at: 0)
+                    }
+                    if job.claimScanned {
+                        Text("Sample scan — no document was read. Claim \(job.claimNumber ?? "—"), \(job.authorization.rawValue.lowercased()). VisionKit scanning wires in next.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Button("Request authorization") {
-                        store.todayJobs[i].authorization = .pending
+                        store.scheduledJobs[i].authorization = .pending
                     }
                 }
                 if job.paymentMode == .freeCheck && store.config.diagnosticFee > 0 {
@@ -67,9 +101,9 @@ struct JobView: View {
                     Text(diagnosis)
                 } else {
                     Button {
-                        store.todayJobs[i].diagnosis = "Voice note transcribed on-device (sample): fault found, options below."
-                        if store.todayJobs[i].quoteOptions.isEmpty {
-                            store.todayJobs[i].quoteOptions = [
+                        store.scheduledJobs[i].diagnosis = "Voice note transcribed on-device (sample): fault found, options below."
+                        if store.scheduledJobs[i].quoteOptions.isEmpty {
+                            store.scheduledJobs[i].quoteOptions = [
                                 .init(title: "Repair today", detail: "Parts on truck", price: 385),
                                 .init(title: "Repair + plan", detail: "Repair plus maintenance plan", price: 465),
                             ]
@@ -99,16 +133,18 @@ struct JobView: View {
                             }
                         }
                         .contentShape(Rectangle())
-                        .onTapGesture { store.todayJobs[i].approvedOptionID = option.id }
+                        .onTapGesture { if !job.paid { store.scheduledJobs[i].approvedOptionID = option.id } }
                     }
                 }
             }
             Section {
                 Button {
-                    store.todayJobs[i].paid = true
-                    store.todayJobs[i].done = true
+                    store.scheduledJobs[i].amountPaid = job.collectible(config: store.config)
+                    store.scheduledJobs[i].paid = true
+                    store.scheduledJobs[i].done = true
+                    store.eventLog.insert("Collected $\(store.scheduledJobs[i].amountPaid) from \(job.customerName) (sample Tap to Pay)", at: 0)
                 } label: {
-                    Label(job.paid ? "Paid" : "Tap to Pay on iPhone", systemImage: "wave.3.right.circle.fill")
+                    Label(job.paid ? "Paid $\(job.amountPaid)" : "Tap to Pay on iPhone — $\(job.collectible(config: store.config))", systemImage: "wave.3.right.circle.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

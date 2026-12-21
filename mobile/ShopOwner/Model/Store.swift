@@ -21,6 +21,40 @@ final class Store {
     var eventLog: [String] = []
     var weeklySummary: String = ""
 
+    // MARK: - Live bookings (real backend; sample data below stays sample)
+
+    var liveBookings: [Backend.LiveBooking] = []
+    /// Shown in Approvals so offline/demo state is never mistaken for live.
+    var liveStatus: String = "Live bookings not loaded yet"
+    var livePending: [Backend.LiveBooking] { liveBookings.filter { $0.status == "pending" } }
+
+    /// Fetch real bookings. Any failure leaves sample data untouched and says so.
+    func refreshLive() async {
+        do {
+            liveBookings = try await Backend.fetchBookings()
+            liveStatus = livePending.isEmpty
+                ? "LIVE · connected, no requests waiting"
+                : "LIVE · \(livePending.count) waiting"
+        } catch {
+            liveStatus = "Offline — showing sample requests only"
+        }
+    }
+
+    func decideLive(_ booking: Backend.LiveBooking, approve: Bool) async {
+        // Optimistic: remove from pending immediately, restore on failure.
+        liveBookings.removeAll { $0.id == booking.id }
+        do {
+            try await Backend.decide(booking, approve: approve)
+            eventLog.insert(
+                "\(approve ? "Approved" : "Declined") LIVE \(booking.name) — \(booking.window), confirmation text sent by backend",
+                at: 0)
+            await refreshLive()
+        } catch {
+            liveBookings.insert(booking, at: 0)
+            liveStatus = "Couldn't reach backend — decision not sent"
+        }
+    }
+
     init() { loadSampleData() }
 
     func loadSampleData() {

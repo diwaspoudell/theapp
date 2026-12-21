@@ -10,7 +10,7 @@ struct RootView: View {
                 .tabItem { Label("Today", systemImage: "sun.max") }
             ApprovalsView()
                 .tabItem { Label("Approvals", systemImage: "checkmark.circle") }
-                .badge(store.approvals.count)
+                .badge(store.approvals.count + store.livePending.count)
             JobView()
                 .tabItem { Label("Job", systemImage: "wrench.and.screwdriver") }
             MoneyView()

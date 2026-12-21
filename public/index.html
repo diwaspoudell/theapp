@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giant HVAC — Book a free check</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, system-ui, sans-serif; background: #f4f6f4; color: #14201a;
+         max-width: 480px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 28px; } .sub { color: #4a5a50; margin: 6px 0 24px; }
+  .sub b { color: #177245; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: #4a5a50; margin: 22px 0 10px; }
+  .opts { display: grid; gap: 10px; }
+  .opts button { font: inherit; font-size: 17px; text-align: left; padding: 16px; border: 2px solid #d5ddd7;
+                 border-radius: 14px; background: #fff; cursor: pointer; }
+  .opts button.sel { border-color: #177245; background: #e8f4ec; font-weight: 600; }
+  input { font: inherit; font-size: 17px; width: 100%; padding: 16px; border: 2px solid #d5ddd7;
+          border-radius: 14px; margin-bottom: 10px; background: #fff; }
+  #book { font: inherit; font-size: 19px; font-weight: 700; width: 100%; padding: 18px; margin-top: 18px;
+          border: 0; border-radius: 14px; background: #177245; color: #fff; cursor: pointer; }
+  #book:disabled { background: #9db8a8; }
+  .fine { color: #4a5a50; font-size: 14px; margin-top: 12px; text-align: center; }
+  #done { display: none; text-align: center; padding-top: 60px; }
+  #done .tick { font-size: 64px; } #done h1 { margin: 12px 0 8px; }
+  #err { display: none; color: #b3261e; margin-top: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<main id="form">
+  <h1>Giant HVAC</h1>
+  <p class="sub">Free diagnostic check · <b>$0 due today</b> · Fremont</p>
+
+  <h2>1 · What do you need?</h2>
+  <div class="opts" id="services"></div>
+
+  <h2>2 · Pick a time</h2>
+  <div class="opts" id="windows"></div>
+
+  <h2>3 · Where do we text your confirmation?</h2>
+  <input id="name" placeholder="Your name" autocomplete="name">
+  <input id="phone" placeholder="Mobile number" type="tel" autocomplete="tel" inputmode="tel">
+
+  <button id="book" disabled>Book my free check</button>
+  <p class="fine">We diagnose first and quote before any work. No payment to book.</p>
+  <p id="err">Something went wrong — please call us instead.</p>
+</main>
+
+<main id="done">
+  <div class="tick">✅</div>
+  <h1>You're booked</h1>
+  <p class="sub" id="summary"></p>
+  <p class="fine">We'll text your confirmation shortly. $0 due today.</p>
+</main>
+
+<script>
+const SERVICES = ['No cooling / AC repair', 'No heat / furnace repair', 'Maintenance tune-up', 'New system quote'];
+const WINDOWS = ['Today 4–6pm', 'Tomorrow 8–10am', 'Tomorrow 12–2pm', 'Tomorrow 4–6pm'];
+let service = '', win = '';
+const $ = (id) => document.getElementById(id);
+
+function renderOpts(el, items, pick) {
+  items.forEach((item) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = item;
+    b.onclick = () => {
+      [...el.children].forEach((c) => c.classList.remove('sel'));
+      b.classList.add('sel'); pick(item); validate();
+    };
+    el.appendChild(b);
+  });
+}
+function validate() {
+  $('book').disabled = !(service && win && $('name').value.trim() && $('phone').value.trim().length >= 7);
+}
+renderOpts($('services'), SERVICES, (v) => service = v);
+renderOpts($('windows'), WINDOWS, (v) => win = v);
+$('name').oninput = validate; $('phone').oninput = validate;
+
+$('book').onclick = async () => {
+  $('book').disabled = true; $('book').textContent = 'Booking…'; $('err').style.display = 'none';
+  try {
+    const res = await fetch('/api/bookings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: $('name').value.trim(), phone: $('phone').value.trim(),
+                             service, window: win, source: 'booking-page' }),
+    });
+    if (!res.ok) throw new Error(res.status);
+    $('summary').textContent = `${service} · ${win}`;
+    $('form').style.display = 'none'; $('done').style.display = 'block';
+  } catch {
+    $('err').style.display = 'block';
+    $('book').disabled = false; $('book').textContent = 'Book my free check';
+  }
+};
+</script>
+</body>
+</html>

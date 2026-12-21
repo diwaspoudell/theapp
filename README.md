@@ -75,3 +75,62 @@ cd mobile && xcodegen generate && open ShopOwner.xcodeproj
    Wallet pass, reminders. Not in this owner app.
 5. Voice: Speech framework transcription + on-device Foundation Models summary with
    plain-text fallback; warranty claim scan via VisionKit.
+
+## Real flow: missed call → text → approval
+
+One flow is wired end to end; the rest of the app remains sample data.
+Live bookings appear in Approvals labeled **LIVE**, above the sample requests.
+
+```
+Customer calls business number, no answer
+  → Twilio voice webhook POST /api/twilio/voice
+  → SMS text-back with booking link (or customer just replies by text)
+  → booking page public/index.html (3 taps)  ── or ──  SMS reply webhook POST /api/twilio/sms
+  → POST /api/bookings  (status: pending)
+  → owner app Approvals (LIVE section) → tap Y
+  → POST /api/bookings/[id]/approve → confirmation SMS to customer
+```
+
+### Deploy (Vercel)
+
+1. Import this repo in Vercel (root directory = repo root; `api/` functions and
+   `public/` page deploy as-is, zero dependencies, no build step).
+2. Note the production URL. If it is not `https://theapp-diwas.vercel.app`,
+   update the one constant `Backend.baseURL` in
+   `mobile/ShopOwner/Model/Backend.swift` and ship a new TestFlight build.
+3. Set env vars (Vercel → Settings → Environment Variables), then redeploy:
+   - `DATABASE_URL` — Neon Postgres connection string. **Required for real
+     use**: without it storage is an in-memory Map that resets on cold start.
+     Table `bookings` is created automatically on first request.
+   - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` — without these,
+     SMS sends are logged only (demo mode); the flow still works on screen.
+   - `BOOKING_URL` — link sent in the text-back (defaults to the placeholder URL).
+   - `FORWARD_TO` — optional owner cell: voice webhook rings it 20s first and
+     only texts back if unanswered. Unset = every call treated as missed.
+
+### Twilio setup
+
+1. Buy a local number (Voice + SMS capable).
+2. Number → Voice configuration → "A call comes in": Webhook
+   `https://<deployment>/api/twilio/voice`, HTTP POST.
+3. Number → Messaging configuration → "A message comes in": Webhook
+   `https://<deployment>/api/twilio/sms`, HTTP POST.
+4. Set the three `TWILIO_*` env vars above (`TWILIO_FROM` = the bought number,
+   E.164 format e.g. `+15105550100`).
+5. **A2P 10DLC**: before texting real customers at any volume, register the
+   brand + campaign in Twilio (Messaging → Regulatory Compliance) or carriers
+   will filter/block the texts. Trial accounts can only text verified numbers.
+
+### Test script (exact)
+
+1. Open `https://<deployment>/` on your phone → pick service, pick window,
+   name + your mobile → Book. Expect "You're booked".
+2. Open TheAppAI → Approvals → pull to refresh. Expect your booking under
+   **Live requests** with a LIVE badge; footer reads "LIVE · 1 waiting".
+3. Tap **Y — Confirm**. With Twilio env set, your phone gets the confirmation
+   text within seconds; without it, check Vercel function logs for `[demo SMS`.
+4. Call the Twilio number from your phone and let it ring out (or hang up
+   after the greeting). Expect the text-back SMS with the booking link.
+5. Reply to that text with e.g. "AC not cooling, tomorrow morning?".
+   Pull to refresh Approvals — it appears as a LIVE request via `sms-reply`.
+6. Decline it; expect the polite decline text (or demo log line).

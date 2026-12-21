@@ -17,8 +17,7 @@ struct RootView: View {
                 .tabItem { Label("Money", systemImage: "dollarsign.circle") }
             GrowView()
                 .tabItem { Label("Grow", systemImage: "chart.line.uptrend.xyaxis") }
-            AskView()
-                .tabItem { Label("Ask", systemImage: "mic") }
+            // Ask lives on Today (mic section) — five tabs, nothing hidden in More.
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
     }

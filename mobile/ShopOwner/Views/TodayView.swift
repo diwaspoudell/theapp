@@ -11,21 +11,29 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(store.config.businessName).font(.title2.bold())
                         Text(store.config.hoursLine).font(.subheadline).foregroundStyle(.secondary)
-                        Text("\(store.todayJobs.count) \(store.config.jobNoun)s today · \(store.recoveredAfterHours) recovered after hours")
+                        Text("\(store.daySheetJobs.count) \(store.config.jobNoun)s today · \(store.recoveredAfterHours) recovered after hours")
                             .font(.subheadline.weight(.semibold))
                         Text(store.weeklySummary).font(.footnote).foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
                 }
                 Section("Day sheet") {
-                    ForEach(store.todayJobs) { job in
+                    ForEach(store.daySheetJobs) { job in
                         JobRow(job: job, config: store.config)
                     }
-                    if store.todayJobs.isEmpty {
-                        Text("Nothing scheduled. New bookings land in Approvals.")
+                    if store.daySheetJobs.isEmpty {
+                        Text("Nothing scheduled today. New bookings land in Approvals.")
                             .foregroundStyle(.secondary)
                     }
                 }
+                if !store.comingUpJobs.isEmpty {
+                    Section("Coming up") {
+                        ForEach(store.comingUpJobs) { job in
+                            JobRow(job: job, config: store.config)
+                        }
+                    }
+                }
+                AskSection()
                 if !store.eventLog.isEmpty {
                     Section("Latest") {
                         ForEach(Array(store.eventLog.prefix(3)), id: \.self) { line in
@@ -65,11 +73,11 @@ struct PaymentBadge: View {
     var job: Job
     var config: BusinessConfig
     var body: some View {
-        let due = job.dueToday(config: config)
-        Text(due == 0 ? "$0 due today" : "$\(due) due today")
+        let due = job.collectible(config: config)
+        Text(job.paid ? "Paid $\(job.amountPaid)" : (due == 0 ? "$0 due today" : "$\(due) collectible"))
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(due == 0 ? Color.green.opacity(0.15) : Color.orange.opacity(0.18))
+            .background(job.paid || due == 0 ? Color.green.opacity(0.15) : Color.orange.opacity(0.18))
             .clipShape(Capsule())
     }
 }

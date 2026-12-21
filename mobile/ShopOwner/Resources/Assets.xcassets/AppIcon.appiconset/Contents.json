@@ -3,7 +3,8 @@
     {
       "idiom": "iphone",
       "scale": "1x",
-      "size": "1024x1024"
+      "size": "1024x1024",
+      "filename": "AppIcon1024.png"
     }
   ],
   "info": {

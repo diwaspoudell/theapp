@@ -34,6 +34,7 @@ targets:
       path: ShopOwner/Info.plist
       properties:
         CFBundleDisplayName: TheAppAI
+        CFBundleIconName: AppIcon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false

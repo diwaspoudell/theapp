@@ -50,6 +50,20 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -i "iphoneos"
 
+      - name: Generate app icon
+        run: |
+          python3 - <<'PYEOF'
+          import struct, zlib
+          W=H=1024
+          rows=b''.join(b'\x00'+bytes((16,122,87,255))*W for _ in range(H))
+          def chunk(t,d):
+              c=struct.pack('>I',len(d))+t+d
+              return c+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+          png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',W,H,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(rows))+chunk(b'IEND',b'')
+          open('ShopOwner/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png','wb').write(png)
+          print('icon bytes',len(png))
+          PYEOF
+
       - name: Generate the Xcode project
         run: |
           brew install xcodegen >/dev/null
@@ -121,6 +135,7 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           code=$?
           rm -f "$KEY"
+          if [ $code -ne 0 ]; then echo "exportArchive failed with code $code" >> "$GITHUB_STEP_SUMMARY"; fi
           [ $code -ne 0 ] && exit $code
           if [ "$DEST" = "upload" ]; then
             echo "Uploaded build $BUILD_NUMBER. It shows in TestFlight once Apple finishes processing it." >> "$GITHUB_STEP_SUMMARY"
